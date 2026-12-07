@@ -1,28 +1,46 @@
 pipeline {
     agent any
 
-    tools {
-        maven 'Maven-3'
-    }
-
     stages {
-        stage('Build') {
+
+        stage('Checkout') {
             steps {
-                sh 'mvn -B clean package -Dmaven.test.skip=true'
+                checkout scm
             }
         }
 
-        stage('Testes') {
+        stage('Build') {
             steps {
-                sh 'mvn -B org.jacoco:jacoco-maven-plugin:0.8.12:prepare-agent test org.jacoco:jacoco-maven-plugin:0.8.12:report -Dmaven.test.failure.ignore=true'
+                echo 'Iniciando container de BUILD...'
+                sh 'docker compose -f docker-compose.build.yml up --build --exit-code-from build'
             }
-
             post {
                 always {
-                    junit 'target/surefire-reports/*.xml'
-                    archiveArtifacts artifacts: 'target/site/jacoco/**', allowEmptyArchive: true
+                    sh 'docker compose -f docker-compose.build.yml down --remove-orphans 2>/dev/null || true'
                 }
             }
+        }
+
+        stage('Test') {
+            steps {
+                echo 'Iniciando container de TESTE...'
+                sh 'docker compose -f docker-compose.test.yml up --build --exit-code-from test'
+            }
+            post {
+                always {
+                    sh 'docker compose -f docker-compose.test.yml down --remove-orphans 2>/dev/null || true'
+                }
+            }
+        }
+
+    }
+
+    post {
+        success {
+            echo 'Pipeline finalizado com SUCESSO! Build e testes passaram nos containers isolados.'
+        }
+        failure {
+            echo 'Pipeline FALHOU. Verifique o log do container correspondente.'
         }
     }
 }
